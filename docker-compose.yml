@@ -1,0 +1,18 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "9000:9000"
+    environment:
+      - MYSQL_HOST=${MYSQL_HOST:-127.0.0.1}
+      - MYSQL_PORT=${MYSQL_PORT:-3306}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-liu}
+      - MYSQL_USER=${MYSQL_USER:-liu}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:-008851}
+      - APP_DEBUG=false
+    restart: unless-stopped
+    volumes:
+      - ./public/upload:/app/public/upload
+    network_mode: host
