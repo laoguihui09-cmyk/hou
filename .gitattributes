@@ -1,0 +1,7 @@
+# Force LF for shell scripts (Linux container)
+*.sh text eol=lf
+entrypoint.sh text eol=lf
+healthcheck.sh text eol=lf
+wait-for-ready.sh text eol=lf
+cron.sh text eol=lf
+supervisord.conf text eol=lf

@@ -1,0 +1,19 @@
+# Runtime files
+runtime/cache/*
+runtime/log/*
+runtime/sess/*
+runtime/temp/*
+!runtime/cache/.gitkeep
+!runtime/log/.gitkeep
+!runtime/sess/.gitkeep
+!runtime/temp/.gitkeep
+
+# Node modules
+nodejs/node_modules/
+
+# Logs
+nohup.out
+
+# OS files
+.DS_Store
+Thumbs.db

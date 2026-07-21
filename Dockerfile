@@ -1,8 +1,9 @@
 FROM php:7.4-fpm-bullseye
 
-# 系统依赖（不含nginx，Nginx部署在容器外部）
+# 安装系统依赖 + Nginx + supervisord
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    nginx \
     supervisor \
     nodejs \
     npm \
@@ -25,45 +26,48 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         opcache \
     && rm -rf /var/lib/apt/lists/*
 
-# PHP配置
-RUN echo "memory_limit = 256M" > /usr/local/etc/php/conf.d/custom.ini \
-    && echo "upload_max_filesize = 50M" >> /usr/local/etc/php/conf.d/custom.ini \
-    && echo "post_max_size = 50M" >> /usr/local/etc/php/conf.d/custom.ini \
-    && echo "max_execution_time = 300" >> /usr/local/etc/php/conf.d/custom.ini \
-    && echo "date.timezone = Asia/Shanghai" >> /usr/local/etc/php/conf.d/custom.ini
+# PHP 配置
+RUN echo "memory_limit=256M" > /usr/local/etc/php/conf.d/custom.ini \
+    && echo "upload_max_filesize=50M" >> /usr/local/etc/php/conf.d/custom.ini \
+    && echo "post_max_size=50M" >> /usr/local/etc/php/conf.d/custom.ini \
+    && echo "max_execution_time=300" >> /usr/local/etc/php/conf.d/custom.ini \
+    && echo "date.timezone=Asia/Shanghai" >> /usr/local/etc/php/conf.d/custom.ini
 
+# PHP-FPM 配置
+COPY deploy/php-fpm.conf /usr/local/etc/php-fpm.d/www.conf
+
+# Nginx 配置模板
+RUN rm -f /etc/nginx/sites-enabled/default
+COPY deploy/nginx.conf.template /etc/nginx/conf.d/default.conf.template
+
+# Supervisord 配置
+COPY deploy/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+# 应用代码
 WORKDIR /app
-
-# 复制应用代码
 COPY . /app
 
-# 删除.user.ini避免open_basedir限制
+# 删除可能有 open_basedir 的 .user.ini
 RUN rm -f /app/public/.user.ini
 
-# 创建runtime目录
+# 目录权限
 RUN mkdir -p /app/runtime/cache /app/runtime/log /app/runtime/sess /app/runtime/temp \
-    && chmod -R 777 /app/runtime \
-    && chown -R www-data:www-data /app
+    /tmp/runtime/cache /tmp/runtime/sess /tmp/runtime/log /tmp/runtime/temp \
+    && chmod -R 777 /app/runtime /tmp/runtime
 
-# 安装Node.js依赖
-RUN cd /app/nodejs && npm install --omit=dev 2>/dev/null || true
+# Node.js 依赖
+WORKDIR /app/nodejs
+RUN npm install --omit=dev
+WORKDIR /app
 
-# PHP-FPM配置 - 监听所有接口（外部Nginx连接用）
-RUN echo '[www]' > /usr/local/etc/php-fpm.d/zz-custom.conf \
-    && echo 'listen = 0.0.0.0:9000' >> /usr/local/etc/php-fpm.d/zz-custom.conf \
-    && echo 'pm = dynamic' >> /usr/local/etc/php-fpm.d/zz-custom.conf \
-    && echo 'pm.max_children = 10' >> /usr/local/etc/php-fpm.d/zz-custom.conf \
-    && echo 'pm.start_servers = 2' >> /usr/local/etc/php-fpm.d/zz-custom.conf \
-    && echo 'pm.min_spare_servers = 1' >> /usr/local/etc/php-fpm.d/zz-custom.conf \
-    && echo 'pm.max_spare_servers = 5' >> /usr/local/etc/php-fpm.d/zz-custom.conf \
-    && echo 'request_terminate_timeout = 300' >> /usr/local/etc/php-fpm.d/zz-custom.conf
+# 健康检查脚本权限
+RUN chmod +x /app/deploy/healthcheck.sh /app/deploy/wait-for-ready.sh /app/deploy/entrypoint.sh
 
-# Supervisor配置
-COPY deploy/supervisord-app.conf /etc/supervisor/conf.d/app.conf
+ENV PORT=8080
+EXPOSE 8080
 
-EXPOSE 9000
-
+# Docker 容器级健康检查
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD php /app/public/health.php || exit 1
+    CMD ["/app/deploy/healthcheck.sh"]
 
-CMD ["supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]
+ENTRYPOINT ["/app/deploy/entrypoint.sh"]
